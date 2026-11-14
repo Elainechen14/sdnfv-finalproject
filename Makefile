@@ -2,24 +2,31 @@
 
 IMAGE    ?= sdnfv-codel:dev
 DATAPATH ?= kernel
+CONFIG   ?= experiment/configs/fig7.yaml
 MODULES  := openvswitch sch_htb sch_codel sch_red sch_netem
 # HOST_UID/HOST_GID let the scripts give result files back to you instead of root.
 RUN_FLAGS = --rm --privileged -v "$(CURDIR)":/work -w /work -e DATAPATH=$(DATAPATH) \
-            -e HOST_UID=$(shell id -u) -e HOST_GID=$(shell id -g)
+            -e HOST_UID=$(shell id -u) -e HOST_GID=$(shell id -g) -e IMAGE=$(IMAGE)
+# Optional overrides for `make run`: AQM=pfifo|red|codel BUFFER=<packets>
+# STRATEGY=<controller strategy> SCALE=<segment length factor, e.g. 0.2>
+RUN_ARGS  = --config $(CONFIG) $(if $(AQM),--aqm $(AQM)) $(if $(BUFFER),--buffer $(BUFFER)) \
+            $(if $(STRATEGY),--strategy $(STRATEGY)) $(if $(SCALE),--scale $(SCALE))
 
-.PHONY: help check modules build smoke topotest bottlenecktest topo shell attach clean
+.PHONY: help check modules build smoke topotest bottlenecktest run fig7 topo shell attach clean
 
 help:
-	@echo "make check    - check whether this machine meets the requirements"
-	@echo "make build    - build the experiment image ($(IMAGE))"
-	@echo "make smoke    - smoke test: Mininet, OVS and os-ken work together"
-	@echo "make topotest - topology + controller acceptance test"
+	@echo "make check          - check whether this machine meets the requirements"
+	@echo "make build          - build the experiment image ($(IMAGE))"
+	@echo "make smoke          - smoke test: Mininet, OVS and os-ken work together"
+	@echo "make topotest       - topology + controller acceptance test"
 	@echo "make bottlenecktest - bottleneck sanity test (ARGS=--quick for a short run)"
-	@echo "make topo     - open the Mininet CLI on the experiment topology"
-	@echo "make shell    - open a shell in a new container"
-	@echo "make attach   - open another shell in the running container"
-	@echo "make modules  - load kernel modules (the targets above do this for you)"
-	@echo "make clean    - remove the image"
+	@echo "make run            - one experiment, e.g. make run AQM=codel BUFFER=830"
+	@echo "make fig7           - all six Fig. 7 runs (pfifo/red/codel x 830/10), about 35 min"
+	@echo "make topo           - open the Mininet CLI on the experiment topology"
+	@echo "make shell          - open a shell in a new container"
+	@echo "make attach         - open another shell in the running container"
+	@echo "make modules        - load kernel modules (the targets above do this for you)"
+	@echo "make clean          - remove the image"
 	@echo "Hosts without the OVS kernel module: add DATAPATH=user"
 
 check:
@@ -41,6 +48,15 @@ topotest: modules
 
 bottlenecktest: modules
 	docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/bottleneck_test.py $(ARGS)
+
+run: modules
+	docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/run.py $(RUN_ARGS)
+
+fig7: modules
+	@for aqm in pfifo red codel; do for buf in 830 10; do \
+		docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/run.py --config $(CONFIG) \
+			--aqm $$aqm --buffer $$buf $(if $(SCALE),--scale $(SCALE)) || exit 1; \
+	done; done
 
 topo: modules
 	docker run -it --name sdnfv-codel $(RUN_FLAGS) $(IMAGE) python3 experiment/topo.py

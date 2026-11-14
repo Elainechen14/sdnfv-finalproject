@@ -40,6 +40,8 @@ If `make check` reports **path B** (no OVS kernel module), add `DATAPATH=user` t
 | `make smoke` | Smoke test: Mininet, Open vSwitch and os-ken work together |
 | `make topotest` | Acceptance test for the experiment topology and controller |
 | `make bottlenecktest` | Sanity test for the bottleneck: 100 Mbps capacity, Tail Drop delay plateaus, CoDel and RED (about 4 min; `ARGS=--quick` for about 2 min) |
+| `make run` | Run one experiment (see Running Experiments) |
+| `make fig7` | Run all six Fig. 7 experiments: pfifo / red / codel x 830 / 10 packets (about 35 min) |
 | `make topo` | Open the Mininet CLI on the experiment topology |
 | `make shell` | Start a new container and open a shell |
 | `make attach` | Open another shell in the same container (e.g. controller in one, Mininet in the other) |
@@ -64,13 +66,52 @@ h5      ping probe
 - The os-ken controller (`controller/app.py`) forwards packets by MAC learning and polls port statistics every 200 ms into `port_stats.csv`. The rx rate of the s2 port facing `rtr` is the bottleneck's output rate.
 - `experiment/topo.py` writes the topology details (router PID, interface names, switch ports) to `/run/sdnfv/topology.json` inside the container for the controller and later scripts.
 
+## Running Experiments
+
+```bash
+make run AQM=codel BUFFER=830            # one 300 s Fig. 7 run
+make run AQM=pfifo SCALE=0.2             # quick trial: every segment 5x shorter
+make fig7                                # all six Fig. 7 runs, one after another
+make run CONFIG=experiment/configs/fig7_fast.yaml AQM=codel STRATEGY=none
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `CONFIG` | Scenario file in `experiment/configs/` | `fig7.yaml` (rate changes every 50 s) |
+| `AQM` | `pfifo` (Tail Drop), `red`, or `codel` | from the config |
+| `BUFFER` | Buffer size in packets | from the config (830) |
+| `STRATEGY` | Controller strategy in `controller/strategies/` | `none` |
+| `SCALE` | Multiply every segment length (e.g. `0.2` for a quick trial) | `1` |
+
+Each run writes `results/raw/<name>-<aqm>-<buffer>-<time>/` and prints a per-segment summary at the end:
+
+| File | Content |
+|---|---|
+| `queue.csv` | Bottleneck queue every 100 ms: bytes sent, backlog, drops, queueing delay (backlog / rate), CoDel and RED counters |
+| `port_stats.csv` | Port statistics from the controller every 200 ms, with the switch's own clock (`uptime`); the bottleneck output rate seen by SDN |
+| `ping.txt` | Ping probe h5 -> r1 every 100 ms (`-D` timestamps) |
+| `events.csv` | Real times of the rate changes and the rate tc reports afterwards |
+| `iperf_flow_*.json` | Per-flow iperf3 results, one interval per second |
+| `summary.csv` | Per segment: median and 95th-percentile delay, throughput measured at the router and by the controller, utilization, transferred MB |
+| `config.json`, `meta.json` | Settings used; git commit, kernel, image, start and end time |
+| `clock.csv` | Monotonic vs wall clock every 0.5 s (all times in a run are monotonic; see below) |
+| `tcp_counters.json`, `qdisc_final.json`, `controller.log` | Retransmits and timeouts, final qdisc counters, controller log |
+
+All timestamps in a run (`queue.csv`, `port_stats.csv`, `events.csv`) use the monotonic clock, shared by the runner, the monitor and the controller. The wall clock is not used because WSL2 can step it by seconds during a run; `make check` warns if Ubuntu's `systemd-timesyncd` is fighting WSL's own time sync.
+
+## Adding a Strategy (Hypotheses)
+
+The controller tells a strategy about every rate change and every bottleneck rate sample. To try an idea, add a module to `controller/strategies/` (copy `none.py`) and run it with `STRATEGY=<module name>`. The interface and useful calls (`bottleneck.change_codel(interval_ms=...)`, `bottleneck.change_codel(limit=...)`) are described in `controller/strategies/__init__.py`. Compare every strategy with a `STRATEGY=none` run on the same machine.
+
 ## Repository Layout
 
 ```
 docker/       Dockerfile, entrypoint.sh (starts OVS), requirements.txt (pinned versions)
 scripts/      check_host.sh (host requirements check), smoke_test.sh (in-container test)
-controller/   app.py (experiment controller), l2_switch.py (minimal switch used by the smoke test)
-experiment/   topo.py (topology), bottleneck.py (HTB + AQM on rtr-eth1), traffic.py (iperf3),
+controller/   app.py (experiment controller), strategies/ (what to do on rate changes),
+              l2_switch.py (minimal switch used by the smoke test)
+experiment/   run.py (one experiment), configs/ (scenarios), topo.py (topology),
+              bottleneck.py (HTB + AQM on rtr-eth1), traffic.py (iperf3),
               monitor.py (queue and rate measurements), common.py (shared helpers),
               topo_test.py, bottleneck_test.py (acceptance tests)
 ```

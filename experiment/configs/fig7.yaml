@@ -1,0 +1,30 @@
+# Fig. 7 of Nichols & Jacobson (2012), "Controlling Queue Delay":
+# a nominal 100 Mbps link whose rate changes every 50 seconds.
+#
+#   make run AQM=codel BUFFER=830        one run
+#   make fig7                            pfifo/red/codel x 830/10 packets
+#
+# AQM, BUFFER, STRATEGY and SCALE on the make command line override this file.
+
+name: fig7
+aqm: codel               # pfifo (Tail Drop) | red | codel
+buffer_pkts: 830         # 1 BDP at 100 Mbps with a 100 ms RTT; the paper also uses 10
+flows: 4                 # long-lived CUBIC flows (the paper's "four FTPs")
+strategy: none           # controller strategy on rate changes (controller/strategies/)
+
+codel:
+  target_ms: 5
+  interval_ms: 100
+
+# [rate in Mbit/s, seconds], applied back to back
+schedule:
+  - [100, 50]
+  - [10, 50]
+  - [1, 50]
+  - [50, 50]
+  - [1, 50]
+  - [100, 50]
+
+probe_interval_s: 0.1    # ping h5 -> r1
+queue_interval_s: 0.1    # queue sampling on rtr-eth1
+poll_interval_s: 0.2     # controller port statistics

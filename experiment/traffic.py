@@ -31,10 +31,10 @@ def start_clients(senders, receiver_ip, duration, run_dir, tag, base_port=BASE_P
 
 
 def wait_clients(procs, timeout):
-    deadline = time.time() + timeout
+    deadline = time.monotonic() + timeout
     for proc in procs:
         try:
-            proc.wait(timeout=max(1, deadline - time.time()))
+            proc.wait(timeout=max(1, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             proc.kill()
 

@@ -161,6 +161,18 @@ else
         "sudo apt install -y $MISSING_TOOLS"
 fi
 
+if [ "$IS_WSL" = "yes" ]; then
+    # Ubuntu's own NTP client fights WSL's Hyper-V time sync and can step the
+    # clock by seconds. The experiments use the monotonic clock, but ping
+    # timestamps and logs use the wall clock.
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet systemd-timesyncd 2>/dev/null; then
+        requirement "wsl clock sync" "Hyper-V sync only" "timesyncd also active" WARN \
+            "sudo systemctl disable --now systemd-timesyncd"
+    else
+        requirement "wsl clock sync" "Hyper-V sync only" "ok" PASS
+    fi
+fi
+
 # ---------------------------------------------------------------- 4. kernel config + modules
 #   name         CONFIG option            module to modprobe
 CHECKS=(

@@ -11,6 +11,7 @@ STATE_DIR = Path(os.environ.get("SDNFV_STATE_DIR", "/run/sdnfv"))
 CONTROLLER_APP = REPO / "controller" / "app.py"
 CONTROLLER_PORT = 6653
 DATAPATH = os.environ.get("DATAPATH", "kernel")      # kernel | user
+IMAGE = os.environ.get("IMAGE", "unknown")           # set by the Makefile
 
 
 def new_run_dir(name):
@@ -22,8 +23,8 @@ def new_run_dir(name):
 
 def wait_for_listen(port, timeout):
     """True once something listens on TCP `port` (checked with ss)."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         out = subprocess.run(["ss", "-ltnH", f"sport = :{port}"],
                              capture_output=True, text=True).stdout
         if out.strip():
@@ -32,14 +33,19 @@ def wait_for_listen(port, timeout):
     return False
 
 
-def start_controller(run_dir, poll_interval=0.2):
+RATE_EVENTS = STATE_DIR / "rate_events.jsonl"     # runner -> controller rate changes
+
+
+def start_controller(run_dir, poll_interval=0.2, strategy="none"):
     """Start controller/app.py with osken-manager; its log and CSV go to run_dir."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    (STATE_DIR / "topology.json").unlink(missing_ok=True)   # never reuse an old topology
+    for name in ("topology.json", "bottleneck.json", RATE_EVENTS.name):
+        (STATE_DIR / name).unlink(missing_ok=True)       # never reuse an old run's state
     env = dict(os.environ,
                SDNFV_RUN_DIR=str(run_dir),
                SDNFV_STATE_DIR=str(STATE_DIR),
-               SDNFV_POLL_INTERVAL=str(poll_interval))
+               SDNFV_POLL_INTERVAL=str(poll_interval),
+               SDNFV_STRATEGY=strategy)
     log = open(run_dir / "controller.log", "w")
     proc = subprocess.Popen(
         ["osken-manager", "--ofp-tcp-listen-port", str(CONTROLLER_PORT), str(CONTROLLER_APP)],

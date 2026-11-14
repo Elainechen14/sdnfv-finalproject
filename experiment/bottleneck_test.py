@@ -40,14 +40,14 @@ def run_flows(net, bn, run_dir, tag, duration, schedule=None):
     receiver = net.get(topo.RECEIVER)
     mon = monitor.QueueMonitor(bn, run_dir / f"queue_{tag}.csv")
     mon.start()
-    start = time.time()
+    start = time.monotonic()
     procs = traffic.start_clients(senders, receiver.IP(), duration + 2, run_dir, tag)
     segments = []
     for rate, seconds in schedule or [(bn.rate_mbit, duration)]:
         bn.set_rate(rate)
-        seg_start = time.time()
+        seg_start = time.monotonic()
         time.sleep(seconds)
-        segments.append((rate, seg_start, time.time()))
+        segments.append((rate, seg_start, time.monotonic()))
     traffic.wait_clients(procs, timeout=30)
     mon.stop()
     return start, segments

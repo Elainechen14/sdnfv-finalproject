@@ -1,0 +1,26 @@
+# Improvement scenario: the Fig. 7 rate sequence, but the rate changes every
+# 10 seconds instead of 50, so the delay may not recover before the next change.
+#
+#   make run CONFIG=experiment/configs/fig7_fast.yaml AQM=codel STRATEGY=none
+
+name: fig7fast
+aqm: codel
+buffer_pkts: 830
+flows: 4
+strategy: none
+
+codel:
+  target_ms: 5
+  interval_ms: 100
+
+schedule:
+  - [100, 10]
+  - [10, 10]
+  - [1, 10]
+  - [50, 10]
+  - [1, 10]
+  - [100, 10]
+
+probe_interval_s: 0.1
+queue_interval_s: 0.1
+poll_interval_s: 0.2

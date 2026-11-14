@@ -67,9 +67,9 @@ def check_port_stats(net, run_dir, state):
     h1, r1 = net.get("h1", topo.RECEIVER)
     r1.cmd("iperf3 -s -1 -D -p 5201")
     time.sleep(0.5)
-    start = time.time()
+    start = time.monotonic()
     out = h1.cmd(f"timeout 20 iperf3 -c {r1.IP()} -p 5201 -t 6 -J")
-    end = time.time()
+    end = time.monotonic()
     time.sleep(1.0)                                  # let the last stats reply arrive
 
     try:
