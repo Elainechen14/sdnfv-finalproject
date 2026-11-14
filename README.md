@@ -39,6 +39,7 @@ If `make check` reports **path B** (no OVS kernel module), add `DATAPATH=user` t
 | `make build` | Build the image (rebuild only after changing files under `docker/`) |
 | `make smoke` | Smoke test: Mininet, Open vSwitch and os-ken work together |
 | `make topotest` | Acceptance test for the experiment topology and controller |
+| `make bottlenecktest` | Sanity test for the bottleneck: 100 Mbps capacity, Tail Drop delay plateaus, CoDel and RED (about 4 min; `ARGS=--quick` for about 2 min) |
 | `make topo` | Open the Mininet CLI on the experiment topology |
 | `make shell` | Start a new container and open a shell |
 | `make attach` | Open another shell in the same container (e.g. controller in one, Mininet in the other) |
@@ -69,5 +70,7 @@ h5      ping probe
 docker/       Dockerfile, entrypoint.sh (starts OVS), requirements.txt (pinned versions)
 scripts/      check_host.sh (host requirements check), smoke_test.sh (in-container test)
 controller/   app.py (experiment controller), l2_switch.py (minimal switch used by the smoke test)
-experiment/   topo.py (topology), topo_test.py (acceptance test), common.py (shared helpers)
+experiment/   topo.py (topology), bottleneck.py (HTB + AQM on rtr-eth1), traffic.py (iperf3),
+              monitor.py (queue and rate measurements), common.py (shared helpers),
+              topo_test.py, bottleneck_test.py (acceptance tests)
 ```

@@ -7,13 +7,14 @@ MODULES  := openvswitch sch_htb sch_codel sch_red sch_netem
 RUN_FLAGS = --rm --privileged -v "$(CURDIR)":/work -w /work -e DATAPATH=$(DATAPATH) \
             -e HOST_UID=$(shell id -u) -e HOST_GID=$(shell id -g)
 
-.PHONY: help check modules build smoke topotest topo shell attach clean
+.PHONY: help check modules build smoke topotest bottlenecktest topo shell attach clean
 
 help:
 	@echo "make check    - check whether this machine meets the requirements"
 	@echo "make build    - build the experiment image ($(IMAGE))"
 	@echo "make smoke    - smoke test: Mininet, OVS and os-ken work together"
 	@echo "make topotest - topology + controller acceptance test"
+	@echo "make bottlenecktest - bottleneck sanity test (ARGS=--quick for a short run)"
 	@echo "make topo     - open the Mininet CLI on the experiment topology"
 	@echo "make shell    - open a shell in a new container"
 	@echo "make attach   - open another shell in the running container"
@@ -37,6 +38,9 @@ smoke: modules
 
 topotest: modules
 	docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/topo_test.py
+
+bottlenecktest: modules
+	docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/bottleneck_test.py $(ARGS)
 
 topo: modules
 	docker run -it --name sdnfv-codel $(RUN_FLAGS) $(IMAGE) python3 experiment/topo.py
