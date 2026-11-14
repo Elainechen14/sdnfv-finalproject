@@ -4,13 +4,12 @@
 #   make run AQM=codel BUFFER=830        one run
 #   make fig7                            pfifo/red/codel x 830/10 packets
 #
-# AQM, BUFFER, STRATEGY and SCALE on the make command line override this file.
+# AQM, BUFFER and SCALE on the make command line override this file.
 
 name: fig7
 aqm: codel               # pfifo (Tail Drop) | red | codel
 buffer_pkts: 830         # 1 BDP at 100 Mbps with a 100 ms RTT; the paper also uses 10
 flows: 4                 # long-lived CUBIC flows (the paper's "four FTPs")
-strategy: none           # controller strategy on rate changes (controller/strategies/)
 
 codel:
   target_ms: 5

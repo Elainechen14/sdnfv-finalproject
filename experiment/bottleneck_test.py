@@ -9,7 +9,7 @@
   3. aqm      : at 10 Mbps, CoDel and RED really drop early and keep the
                 queue short (CoDel near its 5 ms target).
 
-Outputs go to results/raw/bottlenecktest-<time>/.
+Outputs go to results/raw/tests/bottlenecktest/<time>/.
 Use `--quick` for shorter phases (about 2 minutes instead of 4).
 """
 import argparse
@@ -110,7 +110,7 @@ def main():
     args = parser.parse_args()
 
     setLogLevel("warning")
-    run_dir = common.new_run_dir("bottlenecktest")
+    run_dir = common.new_run_dir("tests", "bottlenecktest")
     print(f"=== phase-4 bottleneck test, datapath={common.DATAPATH}, "
           f"{'quick' if args.quick else 'full'} mode, output in {run_dir}")
     controller = net = None

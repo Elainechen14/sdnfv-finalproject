@@ -1,0 +1,7 @@
+aqm,buffer_pkts,transferred_mb,percent_of_taildrop_830,worst_p95_delay_ms,run,git_commit
+pfifo,830,1616.9,100.0,9881.0,fig7/pfifo-830/20261114-215236,1b32d8d9fd
+pfifo,10,828.4,51.2,121.1,fig7/pfifo-10/20261114-215749,1b32d8d9fd
+red,830,1424.4,88.1,1535.5,fig7/red-830/20261114-220302,1b32d8d9fd
+red,10,520.1,32.2,109.8,fig7/red-10/20261114-220815,1b32d8d9fd
+codel,830,1447.2,89.5,3005.8,fig7/codel-830/20261114-221328,1b32d8d9fd
+codel,10,884.1,54.7,85.6,fig7/codel-10/20261114-221842,1b32d8d9fd

@@ -10,20 +10,13 @@
 * Bottleneck: experiment/topo.py writes SDNFV_STATE_DIR/topology.json. The rx
   rate of the s2 port facing the router equals what the bottleneck sends, i.e.
   the bottleneck's real output rate; the controller logs it every 5 seconds.
-* Strategy: SDNFV_STRATEGY (default "none") picks a module in
-  controller/strategies/. The controller tells it about every rate change the
-  experiment runner makes (rate_events.jsonl) and about every bottleneck rate
-  sample, so the improvement experiments can react, e.g. change CoDel's
-  interval or trim the queue. See controller/strategies/__init__.py.
 
 Run (the experiment scripts do this for you):
     osken-manager --ofp-tcp-listen-port 6653 controller/app.py
 """
 import csv
-import importlib
 import json
 import os
-import sys
 import time
 from pathlib import Path
 
@@ -35,18 +28,10 @@ from os_ken.lib import hub
 from os_ken.lib.packet import ether_types, ethernet, packet
 from os_ken.ofproto import ofproto_v1_3
 
-# strategies/ lives next to this file and bottleneck.py in experiment/. They are
-# added to sys.path when needed: osken-manager restores sys.path after loading
-# this app, so a change made at import time would be lost.
-HERE = Path(__file__).resolve().parent
-EXTRA_PATHS = [str(HERE), str(HERE.parent / "experiment")]
-
 STATE_DIR = Path(os.environ.get("SDNFV_STATE_DIR", "/run/sdnfv"))
 RUN_DIR = Path(os.environ.get("SDNFV_RUN_DIR", "/work/results/raw/controller"))
 POLL_INTERVAL = float(os.environ.get("SDNFV_POLL_INTERVAL", "0.2"))
-STRATEGY = os.environ.get("SDNFV_STRATEGY", "none")
 SUMMARY_EVERY = 5.0       # seconds between bottleneck log lines
-EVENT_POLL = 0.02         # how often to look for new rate-change events
 
 # time = when the controller handled the reply; uptime = the switch's own port
 # clock at the moment it read the counters (use it for exact rates).
@@ -64,7 +49,6 @@ class Fig7Controller(app_manager.OSKenApp):
         self.previous = {}             # (dpid, port) -> (uptime, rx_bytes, tx_bytes)
         self.bottleneck = None         # (dpid, port) once topology.json exists
         self.last_summary = 0.0
-        self.strategy = None           # loaded once the bottleneck is set up
 
         RUN_DIR.mkdir(parents=True, exist_ok=True)
         self.csv_file = open(RUN_DIR / "port_stats.csv", "w", newline="")
@@ -75,52 +59,6 @@ class Fig7Controller(app_manager.OSKenApp):
         self.logger.info("port statistics every %.2f s -> %s", POLL_INTERVAL,
                          RUN_DIR / "port_stats.csv")
         hub.spawn(self._poll_loop)
-        hub.spawn(self._rate_event_loop)
-
-    # ------------------------------------------------------------ strategy
-    def _get_strategy(self):
-        """Load the strategy once the experiment has set up the bottleneck."""
-        if self.strategy is None and (STATE_DIR / "bottleneck.json").exists():
-            sys.path[:0] = [p for p in EXTRA_PATHS if p not in sys.path]
-            from bottleneck import Bottleneck
-            module = importlib.import_module(f"strategies.{STRATEGY}")
-            self.strategy = module.Strategy(Bottleneck.from_state(STATE_DIR), self.logger)
-            self.logger.info("strategy: %s", STRATEGY)
-        return self.strategy
-
-    def _call_strategy(self, method, *args):
-        if self.strategy is False:                 # failed to load: stay quiet
-            return
-        try:
-            strategy = self._get_strategy()
-        except Exception:
-            self.logger.exception("cannot load strategy %r; running without one", STRATEGY)
-            self.strategy = False
-            return
-        try:
-            if strategy is not None and hasattr(strategy, method):
-                getattr(strategy, method)(*args)
-        except Exception:
-            self.logger.exception("strategy %s.%s failed", STRATEGY, method)
-
-    def _rate_event_loop(self):   # not _event_loop: OSKenApp uses that name
-        """Follow rate_events.jsonl, written by experiment/run.py."""
-        path = STATE_DIR / "rate_events.jsonl"
-        offset = 0
-        while True:
-            if path.exists():
-                with path.open("rb") as f:
-                    f.seek(offset)
-                    chunk = f.read()
-                complete = chunk[:chunk.rfind(b"\n") + 1]     # ignore a half-written line
-                offset += len(complete)
-                for line in complete.decode().splitlines():
-                    event = json.loads(line)
-                    self.logger.info("rate change %s -> %s Mbps",
-                                     event["old_mbit"], event["new_mbit"])
-                    self._call_strategy("on_rate_change", event["old_mbit"],
-                                        event["new_mbit"], event["time"])
-            hub.sleep(EVENT_POLL)
 
     # ------------------------------------------------------------ switches
     @set_ev_cls(ofp_event.EventOFPStateChange, [MAIN_DISPATCHER, DEAD_DISPATCHER])
@@ -216,9 +154,7 @@ class Fig7Controller(app_manager.OSKenApp):
                                stat.tx_bytes, stat.rx_packets, stat.tx_packets,
                                stat.tx_dropped, rx_mbps, tx_mbps])
 
-            if key == self.bottleneck and rx_mbps != "":
-                self._call_strategy("on_bottleneck_rate", rx_mbps, now)
-                if now - self.last_summary >= SUMMARY_EVERY:
-                    self.last_summary = now
-                    self.logger.info("bottleneck output %.2f Mbps", rx_mbps)
+            if key == self.bottleneck and rx_mbps != "" and now - self.last_summary >= SUMMARY_EVERY:
+                self.last_summary = now
+                self.logger.info("bottleneck output %.2f Mbps", rx_mbps)
         self.csv_file.flush()

@@ -8,7 +8,7 @@
   5. the bottleneck rate the controller derives from port statistics
      matches the throughput iperf3 measures
 
-Outputs go to results/raw/topotest-<time>/.
+Outputs go to results/raw/tests/topotest/<time>/.
 """
 import csv
 import json
@@ -97,7 +97,7 @@ def check_port_stats(net, run_dir, state):
 
 def main():
     setLogLevel("warning")
-    run_dir = common.new_run_dir("topotest")
+    run_dir = common.new_run_dir("tests", "topotest")
     print(f"=== phase-3 topology test, datapath={common.DATAPATH}, output in {run_dir}")
     controller = net = None
     try:

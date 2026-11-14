@@ -3,11 +3,11 @@
 
     python3 experiment/run.py --config experiment/configs/fig7.yaml --aqm codel --buffer 830
 
-Output folder results/raw/<name>-<aqm>-<buffer>-<time>/:
+Output folder results/raw/<name>/<aqm>-<buffer>/<time>/:
     config.json        settings actually used      meta.json          git commit, kernel, timing
     events.csv         real times of rate changes  queue.csv          queue sampled every 100 ms
     ping.txt           ping probe h5 -> r1         port_stats.csv     controller port statistics
-    controller.log     controller and strategy     iperf_flow_*.json  per-flow iperf3 results
+    controller.log     controller log              iperf_h*.json      per-flow iperf3 results
     tcp_counters.json  retransmits and timeouts    qdisc_final.json   final qdisc counters
     summary.csv        per-segment numbers (also printed at the end)
     clock.csv          monotonic vs wall clock (all times in the run are monotonic)
@@ -41,8 +41,6 @@ def load_config(args):
         cfg["aqm"] = args.aqm
     if args.buffer:
         cfg["buffer_pkts"] = args.buffer
-    if args.strategy:
-        cfg["strategy"] = args.strategy
     cfg["scale"] = args.scale
     if args.scale != 1:          # shorter segments for a quick trial run
         cfg["schedule"] = [[rate, seconds * args.scale] for rate, seconds in cfg["schedule"]]
@@ -70,11 +68,8 @@ def tcp_counters(hosts):
 
 
 def log_rate_change(events_writer, old_mbit, new_mbit, tc_rate):
-    now = time.monotonic()
-    events_writer.writerow([f"{now:.3f}", f"{time.time():.3f}",
+    events_writer.writerow([f"{time.monotonic():.3f}", f"{time.time():.3f}",
                             old_mbit if old_mbit is not None else "", new_mbit, tc_rate])
-    with open(common.RATE_EVENTS, "a") as f:            # the controller tails this file
-        f.write(json.dumps({"time": now, "old_mbit": old_mbit, "new_mbit": new_mbit}) + "\n")
 
 
 def run_schedule(bn, schedule, events_writer):
@@ -147,18 +142,18 @@ def main():
     parser.add_argument("--config", default=str(common.REPO / "experiment/configs/fig7.yaml"))
     parser.add_argument("--aqm", choices=["pfifo", "red", "codel"])
     parser.add_argument("--buffer", type=int, help="buffer size in packets")
-    parser.add_argument("--strategy", help="controller strategy (controller/strategies/)")
     parser.add_argument("--scale", type=float, default=1.0,
                         help="multiply every segment length, e.g. 0.2 for a quick trial")
     args = parser.parse_args()
     cfg = load_config(args)
 
     setLogLevel("warning")
-    run_dir = common.new_run_dir(f"{cfg['name']}-{cfg['aqm']}-{cfg['buffer_pkts']}")
+    # e.g. results/raw/fig7/codel-830/<time>/
+    run_dir = common.new_run_dir(cfg["name"], f"{cfg['aqm']}-{cfg['buffer_pkts']}")
     (run_dir / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
     total = sum(seconds for _, seconds in cfg["schedule"])
     print(f"=== {cfg['name']}: aqm={cfg['aqm']} buffer={cfg['buffer_pkts']} "
-          f"strategy={cfg['strategy']} datapath={common.DATAPATH}, {total:.0f} s")
+          f"datapath={common.DATAPATH}, {total:.0f} s")
     print(f"=== output: {run_dir}")
 
     meta = {"started": datetime.now().isoformat(timespec="seconds"),
@@ -168,7 +163,7 @@ def main():
     clock = monitor.ClockWatch(run_dir / "clock.csv")
     clock.start()
     try:
-        controller = common.start_controller(run_dir, cfg["poll_interval_s"], cfg["strategy"])
+        controller = common.start_controller(run_dir, cfg["poll_interval_s"])
         net = topo.build_network()
         topo.configure(net)
         state = topo.write_state(net)
@@ -201,8 +196,7 @@ def main():
             events.writerow(["time", "wall", "old_mbit", "new_mbit", "tc_rate"])
             t0 = time.monotonic()
             meta["t0_monotonic"], meta["t0_wall"] = t0, time.time()
-            clients = traffic.start_clients(senders, receiver.IP(), math.ceil(total) + 1,
-                                            run_dir, "flow")
+            clients = traffic.start_clients(senders, receiver.IP(), math.ceil(total) + 1, run_dir)
             print("=== running ...", flush=True)
             segments = run_schedule(bn, cfg["schedule"], events)
         traffic.wait_clients(clients, timeout=30)

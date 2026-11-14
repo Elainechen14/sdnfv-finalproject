@@ -17,12 +17,13 @@ def stop_servers(receiver):
     receiver.cmd("pkill -f 'iperf3 -s' 2>/dev/null")
 
 
-def start_clients(senders, receiver_ip, duration, run_dir, tag, base_port=BASE_PORT):
+def start_clients(senders, receiver_ip, duration, run_dir, tag="", base_port=BASE_PORT):
     """Start one CUBIC flow per sender; per-second JSON goes to
-    run_dir/iperf_<tag>_<host>.json. Returns the client processes."""
+    run_dir/iperf_<host>.json, or iperf_<tag>_<host>.json when a test runs
+    several phases in one folder. Returns the client processes."""
     procs = []
     for i, host in enumerate(senders):
-        log = run_dir / f"iperf_{tag}_{host.name}.json"
+        log = run_dir / (f"iperf_{tag}_{host.name}.json" if tag else f"iperf_{host.name}.json")
         procs.append(host.popen(
             ["iperf3", "-c", receiver_ip, "-p", str(base_port + i),
              "-t", str(int(duration)), "-i", "1", "-C", "cubic", "-J", "--logfile", str(log)],

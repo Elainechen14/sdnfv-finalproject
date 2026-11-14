@@ -120,7 +120,7 @@ if [ "$ARCH" = "x86_64" ]; then
     requirement "cpu architecture" "x86_64" "$ARCH" PASS
 else
     requirement "cpu architecture" "x86_64" "$ARCH" WARN \
-        "not x86_64 (e.g. Apple Silicon VM); the image builds, but check 100 Mbps throughput later"
+        "not x86_64 (e.g. Apple Silicon VM); the image builds; run make bottlenecktest to confirm 100 Mbps"
 fi
 
 # ---------------------------------------------------------------- 3. docker + host tools
@@ -192,7 +192,7 @@ done
 # ---------------------------------------------------------------- 5. kernel functional tests
 # Build a throw-away namespace with one veth pair and attach every qdisc the
 # experiment uses, with the same parameters the experiment uses.
-FUNC_TESTS=(netns_veth htb_rate rate_change pfifo red codel codel_change netem offload_off)
+FUNC_TESTS=(netns_veth htb_rate rate_change pfifo red codel netem offload_off)
 if ip netns add "$NS" 2>/dev/null \
    && ip -n "$NS" link add va type veth peer name vb 2>/dev/null \
    && ip -n "$NS" link set va up && ip -n "$NS" link set vb up; then
@@ -208,8 +208,6 @@ if ip netns add "$NS" 2>/dev/null \
                              avpkt 1500 burst 70 bandwidth 100mbit probability 0.02 adaptive
     nstc qdisc del dev va parent 1:1 handle 10:
     run_func codel      nstc qdisc add dev va parent 1:1 handle 10: codel limit 830 target 5ms interval 100ms
-    # Needed later by the improvement experiments (shorter interval / trimmed limit)
-    run_func codel_change nstc qdisc change dev va parent 1:1 handle 10: codel limit 20 target 5ms interval 25ms
 
     run_func netem      nstc qdisc add dev vb root netem delay 100ms limit 100000
 

@@ -1,8 +1,7 @@
 """Minimal OpenFlow 1.3 learning switch for os-ken.
 
-Phase 1 only uses it to prove that os-ken, Open vSwitch and Mininet work
-together (scripts/smoke_test.sh). The experiment controller added in phase 2
-will start from this file.
+Only the smoke test (scripts/smoke_test.sh) uses it, to prove that os-ken,
+Open vSwitch and Mininet work together. The experiments use app.py.
 
 Run:  osken-manager --ofp-tcp-listen-port 6653 controller/l2_switch.py
 """

@@ -5,14 +5,16 @@ DATAPATH ?= kernel
 CONFIG   ?= experiment/configs/fig7.yaml
 MODULES  := openvswitch sch_htb sch_codel sch_red sch_netem
 # HOST_UID/HOST_GID let the scripts give result files back to you instead of root.
+# /etc/localtime makes folder names and timestamps use your local time, not UTC.
 RUN_FLAGS = --rm --privileged -v "$(CURDIR)":/work -w /work -e DATAPATH=$(DATAPATH) \
-            -e HOST_UID=$(shell id -u) -e HOST_GID=$(shell id -g) -e IMAGE=$(IMAGE)
+            -e HOST_UID=$(shell id -u) -e HOST_GID=$(shell id -g) -e IMAGE=$(IMAGE) \
+            $(if $(wildcard /etc/localtime),-v /etc/localtime:/etc/localtime:ro)
 # Optional overrides for `make run`: AQM=pfifo|red|codel BUFFER=<packets>
-# STRATEGY=<controller strategy> SCALE=<segment length factor, e.g. 0.2>
+# SCALE=<segment length factor, e.g. 0.2>
 RUN_ARGS  = --config $(CONFIG) $(if $(AQM),--aqm $(AQM)) $(if $(BUFFER),--buffer $(BUFFER)) \
-            $(if $(STRATEGY),--strategy $(STRATEGY)) $(if $(SCALE),--scale $(SCALE))
+            $(if $(SCALE),--scale $(SCALE))
 
-.PHONY: help check modules build smoke topotest bottlenecktest run fig7 topo shell attach clean
+.PHONY: help check modules build smoke topotest bottlenecktest run fig7 plot topo shell attach clean
 
 help:
 	@echo "make check          - check whether this machine meets the requirements"
@@ -22,6 +24,7 @@ help:
 	@echo "make bottlenecktest - bottleneck sanity test (ARGS=--quick for a short run)"
 	@echo "make run            - one experiment, e.g. make run AQM=codel BUFFER=830"
 	@echo "make fig7           - all six Fig. 7 runs (pfifo/red/codel x 830/10), about 35 min"
+	@echo "make plot           - draw results/fig7/fig7.png from the latest Fig. 7 runs"
 	@echo "make topo           - open the Mininet CLI on the experiment topology"
 	@echo "make shell          - open a shell in a new container"
 	@echo "make attach         - open another shell in the running container"
@@ -57,6 +60,9 @@ fig7: modules
 		docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/run.py --config $(CONFIG) \
 			--aqm $$aqm --buffer $$buf $(if $(SCALE),--scale $(SCALE)) || exit 1; \
 	done; done
+
+plot:
+	docker run $(RUN_FLAGS) $(IMAGE) python3 analysis/plot_fig7.py
 
 topo: modules
 	docker run -it --name sdnfv-codel $(RUN_FLAGS) $(IMAGE) python3 experiment/topo.py

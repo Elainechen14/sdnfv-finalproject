@@ -6,7 +6,7 @@
        |                                           |
        s1 ---- rtr-eth0 [ rtr ] rtr-eth1 --------- s2
                reverse path:     forward bottleneck:
-               netem 100 ms      HTB + AQM (added in phase 4)
+               netem 100 ms      HTB + AQM (bottleneck.py)
 
 Left subnet 10.0.1.0/24 (h1..h5 = .1..5, rtr = .254),
 right subnet 10.0.2.0/24 (r1 = .1, rtr = .254).
@@ -110,7 +110,7 @@ def add_reverse_delay(net, delay_ms=BASE_RTT_MS):
 
 
 def describe(net):
-    """What the controller and later phases need to know about this topology."""
+    """What the controller and the experiment scripts need to know about this topology."""
     s1, s2, rtr = net.get("s1", "s2", ROUTER)
     s1_intf = s1.connectionsTo(rtr)[0][0]
     s2_intf = s2.connectionsTo(rtr)[0][0]
@@ -138,7 +138,7 @@ def write_state(net):
 
 def main():
     setLogLevel("info")
-    run_dir = common.new_run_dir("topo")
+    run_dir = common.new_run_dir("tests", "topo")
     controller = common.start_controller(run_dir)
     net = None
     try:

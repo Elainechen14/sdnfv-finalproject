@@ -4,23 +4,18 @@
               class 1:1   htb rate R ceil R       <- set_rate() changes R
               leaf  10:   pfifo | red | codel     <- the queue under study
 
-Every command runs as `mnexec -a <router pid> tc ...`, so any thread or
-process (the monitor thread, the os-ken controller) can use this module
-without going through Mininet's per-node shell.
+Every command runs as `mnexec -a <router pid> tc ...`, so the queue monitor
+thread can use this module without going through Mininet's per-node shell.
 
-    bn = Bottleneck(router_pid)                 # or Bottleneck.from_state()
+    bn = Bottleneck(router_pid)
     bn.setup("codel", rate_mbit=100, buffer_pkts=830)
     bn.set_rate(10)
-    bn.change_codel(interval_ms=25)             # for the improvement experiments
     bn.stats()                                  # backlog, drops, AQM counters
 """
 import json
 import math
 import re
 import subprocess
-from pathlib import Path
-
-import common
 
 MTU = 1500
 AQMS = ("pfifo", "red", "codel")
@@ -56,25 +51,6 @@ class Bottleneck:
         self.buffer_pkts = None
         self.codel = {"target_ms": 5, "interval_ms": 100, "limit": None}
 
-    @classmethod
-    def from_state(cls, state_dir=None):
-        """Rebuild in another process (e.g. the controller) from the files the
-        experiment wrote: topology.json (router) and bottleneck.json (settings)."""
-        state_dir = Path(state_dir or common.STATE_DIR)
-        topo_state = json.loads((state_dir / "topology.json").read_text())
-        bn = cls(topo_state["router"]["pid"], topo_state["router"]["bottleneck_if"])
-        settings = state_dir / "bottleneck.json"
-        if settings.exists():
-            s = json.loads(settings.read_text())
-            bn.aqm, bn.rate_mbit, bn.buffer_pkts, bn.codel = (
-                s["aqm"], s["rate_mbit"], s["buffer_pkts"], s["codel"])
-        return bn
-
-    def _save(self):
-        (common.STATE_DIR / "bottleneck.json").write_text(json.dumps({
-            "aqm": self.aqm, "rate_mbit": self.rate_mbit,
-            "buffer_pkts": self.buffer_pkts, "codel": self.codel}) + "\n")
-
     def _tc(self, *args, check=True):
         cmd = ["mnexec", "-a", str(self.pid), "tc", *map(str, args)]
         proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -97,7 +73,6 @@ class Bottleneck:
                  "burst", burst, "cburst", burst, "quantum", 1514)
         self._tc("qdisc", "add", "dev", self.dev, "parent", "1:1", "handle", LEAF,
                  *self._leaf_args())
-        self._save()
 
     def _leaf_args(self):
         if self.aqm == "pfifo":
@@ -125,17 +100,6 @@ class Bottleneck:
         out = self._tc("class", "show", "dev", self.dev, "classid", "1:1", check=False)
         match = re.search(r"\brate (\S+)", out)
         return match.group(1) if match else ""
-
-    def change_codel(self, target_ms=None, interval_ms=None, limit=None):
-        """Change CoDel parameters on the fly. Lowering `limit` below the
-        current queue length makes Linux drop the excess from the head."""
-        if self.aqm != "codel":
-            raise RuntimeError("change_codel needs aqm='codel'")
-        for key, value in (("target_ms", target_ms), ("interval_ms", interval_ms), ("limit", limit)):
-            if value is not None:
-                self.codel[key] = value
-        self._tc("qdisc", "change", "dev", self.dev, "parent", "1:1", "handle", LEAF,
-                 *self._leaf_args())
 
     # ------------------------------------------------------------ statistics
     def stats(self):

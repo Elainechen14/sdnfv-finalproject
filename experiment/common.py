@@ -14,9 +14,14 @@ DATAPATH = os.environ.get("DATAPATH", "kernel")      # kernel | user
 IMAGE = os.environ.get("IMAGE", "unknown")           # set by the Makefile
 
 
-def new_run_dir(name):
-    """results/raw/<name>-<timestamp>/ (results/raw is git-ignored)."""
-    run_dir = RESULTS_DIR / f"{name}-{datetime.now():%Y%m%d-%H%M%S}"
+def new_run_dir(*parts):
+    """results/raw/<part>/<part>/.../<local time>/ (results/raw is git-ignored).
+
+    Experiments:  results/raw/fig7/codel-830/20261114-194355/
+    Tests:        results/raw/tests/topotest/20261114-194355/
+    The Makefile mounts the host's /etc/localtime, so the time is local time.
+    """
+    run_dir = RESULTS_DIR.joinpath(*parts, f"{datetime.now():%Y%m%d-%H%M%S}")
     run_dir.mkdir(parents=True, exist_ok=True)
     return run_dir
 
@@ -33,19 +38,14 @@ def wait_for_listen(port, timeout):
     return False
 
 
-RATE_EVENTS = STATE_DIR / "rate_events.jsonl"     # runner -> controller rate changes
-
-
-def start_controller(run_dir, poll_interval=0.2, strategy="none"):
+def start_controller(run_dir, poll_interval=0.2):
     """Start controller/app.py with osken-manager; its log and CSV go to run_dir."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    for name in ("topology.json", "bottleneck.json", RATE_EVENTS.name):
-        (STATE_DIR / name).unlink(missing_ok=True)       # never reuse an old run's state
+    (STATE_DIR / "topology.json").unlink(missing_ok=True)    # never reuse an old run's state
     env = dict(os.environ,
                SDNFV_RUN_DIR=str(run_dir),
                SDNFV_STATE_DIR=str(STATE_DIR),
-               SDNFV_POLL_INTERVAL=str(poll_interval),
-               SDNFV_STRATEGY=strategy)
+               SDNFV_POLL_INTERVAL=str(poll_interval))
     log = open(run_dir / "controller.log", "w")
     proc = subprocess.Popen(
         ["osken-manager", "--ofp-tcp-listen-port", str(CONTROLLER_PORT), str(CONTROLLER_APP)],
