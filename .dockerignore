@@ -1,0 +1,4 @@
+.git
+results
+*.pcap
+check_host_report.txt

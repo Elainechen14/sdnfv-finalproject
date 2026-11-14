@@ -1,0 +1,6 @@
+check_host_report.txt
+results/raw/
+__pycache__/
+*.pyc
+*.pcap
+.venv/

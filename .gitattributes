@@ -1,0 +1,4 @@
+# Shell scripts break with Windows line endings, so force LF everywhere.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
