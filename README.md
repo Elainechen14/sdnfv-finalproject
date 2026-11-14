@@ -38,16 +38,36 @@ If `make check` reports **path B** (no OVS kernel module), add `DATAPATH=user` t
 | `make check` | Check whether this machine meets the requirements (once per machine) |
 | `make build` | Build the image (rebuild only after changing files under `docker/`) |
 | `make smoke` | Smoke test: Mininet, Open vSwitch and os-ken work together |
+| `make topotest` | Acceptance test for the experiment topology and controller |
+| `make topo` | Open the Mininet CLI on the experiment topology |
 | `make shell` | Start a new container and open a shell |
 | `make attach` | Open another shell in the same container (e.g. controller in one, Mininet in the other) |
-| `make modules` | Load the kernel modules (`smoke` and `shell` do this automatically) |
+| `make modules` | Load the kernel modules (the targets above do this automatically) |
 
-`/work` inside the container is this repo folder, so code edited in WSL is visible in the container immediately, with no rebuild needed.
+`/work` inside the container is this repo folder, so code edited in WSL is visible in the container immediately, with no rebuild needed. Experiment outputs are written to `results/raw/<name>-<time>/` (not tracked by git).
+
+## Experiment Topology
+
+```
+h1..h4  iperf3 senders                        r1  iperf3 servers, ping target
+h5      ping probe
+   |                                           |
+   s1 ---- rtr-eth0 [ rtr ] rtr-eth1 --------- s2
+           reverse path:     forward bottleneck:
+           netem 100 ms      HTB + AQM
+```
+
+- Left subnet `10.0.1.0/24` (h1..h5 = .1 to .5, rtr = .254); right subnet `10.0.2.0/24` (r1 = .1, rtr = .254).
+- The bottleneck is a Linux router, not an OVS port, so it behaves the same with the kernel and the userspace OVS datapath.
+- All reverse traffic leaves `rtr` through `rtr-eth0`, where netem adds 100 ms, so every flow has a 100 ms base RTT.
+- The os-ken controller (`controller/app.py`) forwards packets by MAC learning and polls port statistics every 200 ms into `port_stats.csv`. The rx rate of the s2 port facing `rtr` is the bottleneck's output rate.
+- `experiment/topo.py` writes the topology details (router PID, interface names, switch ports) to `/run/sdnfv/topology.json` inside the container for the controller and later scripts.
 
 ## Repository Layout
 
 ```
 docker/       Dockerfile, entrypoint.sh (starts OVS), requirements.txt (pinned versions)
 scripts/      check_host.sh (host requirements check), smoke_test.sh (in-container test)
-controller/   os-ken controller (currently a minimal L2 learning switch)
+controller/   app.py (experiment controller), l2_switch.py (minimal switch used by the smoke test)
+experiment/   topo.py (topology), topo_test.py (acceptance test), common.py (shared helpers)
 ```

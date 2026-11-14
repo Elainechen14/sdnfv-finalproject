@@ -3,18 +3,22 @@
 IMAGE    ?= sdnfv-codel:dev
 DATAPATH ?= kernel
 MODULES  := openvswitch sch_htb sch_codel sch_red sch_netem
-RUN_FLAGS = --rm --privileged -v "$(CURDIR)":/work -w /work -e DATAPATH=$(DATAPATH)
+# HOST_UID/HOST_GID let the scripts give result files back to you instead of root.
+RUN_FLAGS = --rm --privileged -v "$(CURDIR)":/work -w /work -e DATAPATH=$(DATAPATH) \
+            -e HOST_UID=$(shell id -u) -e HOST_GID=$(shell id -g)
 
-.PHONY: help check modules build smoke shell attach clean
+.PHONY: help check modules build smoke topotest topo shell attach clean
 
 help:
-	@echo "make check   - check this machine's kernel (once per machine)"
-	@echo "make build   - build the experiment image ($(IMAGE))"
-	@echo "make smoke   - phase-1 smoke test inside the container"
-	@echo "make shell   - open a shell in a new container"
-	@echo "make attach  - open another shell in the running container"
-	@echo "make modules - load kernel modules (smoke/shell do this for you)"
-	@echo "make clean   - remove the image"
+	@echo "make check    - check whether this machine meets the requirements"
+	@echo "make build    - build the experiment image ($(IMAGE))"
+	@echo "make smoke    - smoke test: Mininet, OVS and os-ken work together"
+	@echo "make topotest - topology + controller acceptance test"
+	@echo "make topo     - open the Mininet CLI on the experiment topology"
+	@echo "make shell    - open a shell in a new container"
+	@echo "make attach   - open another shell in the running container"
+	@echo "make modules  - load kernel modules (the targets above do this for you)"
+	@echo "make clean    - remove the image"
 	@echo "Hosts without the OVS kernel module: add DATAPATH=user"
 
 check:
@@ -30,6 +34,12 @@ build:
 
 smoke: modules
 	docker run $(RUN_FLAGS) $(IMAGE) bash scripts/smoke_test.sh
+
+topotest: modules
+	docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/topo_test.py
+
+topo: modules
+	docker run -it --name sdnfv-codel $(RUN_FLAGS) $(IMAGE) python3 experiment/topo.py
 
 shell: modules
 	docker run -it --name sdnfv-codel $(RUN_FLAGS) $(IMAGE) bash
