@@ -14,7 +14,7 @@ RUN_FLAGS = --rm --privileged -v "$(CURDIR)":/work -w /work -e DATAPATH=$(DATAPA
 RUN_ARGS  = --config $(CONFIG) $(if $(AQM),--aqm $(AQM)) $(if $(BUFFER),--buffer $(BUFFER)) \
             $(if $(SCALE),--scale $(SCALE))
 
-.PHONY: help check modules build smoke topotest bottlenecktest run fig7 plot topo shell attach clean
+.PHONY: help check modules build smoke topotest bottlenecktest run fig7 sweep-codel-interval plot plot-codel-interval topo shell attach clean
 
 help:
 	@echo "make check          - check whether this machine meets the requirements"
@@ -24,7 +24,9 @@ help:
 	@echo "make bottlenecktest - bottleneck sanity test (ARGS=--quick for a short run)"
 	@echo "make run            - one experiment, e.g. make run AQM=codel BUFFER=830"
 	@echo "make fig7           - all six Fig. 7 runs (pfifo/red/codel x 830/10), about 35 min"
+	@echo "make sweep-codel-interval - run the configured CoDel interval sweep"
 	@echo "make plot           - draw results/fig7/fig7.png from the latest Fig. 7 runs"
+	@echo "make plot-codel-interval - plot CoDel interval sweep results"
 	@echo "make topo           - open the Mininet CLI on the experiment topology"
 	@echo "make shell          - open a shell in a new container"
 	@echo "make attach         - open another shell in the running container"
@@ -61,8 +63,16 @@ fig7: modules
 			--aqm $$aqm --buffer $$buf $(if $(SCALE),--scale $(SCALE)) || exit 1; \
 	done; done
 
+sweep-codel-interval: modules
+	docker run $(RUN_FLAGS) $(IMAGE) python3 experiment/sweep_codel_interval.py \
+		--config $(CONFIG) $(if $(BUFFER),--buffer $(BUFFER)) $(if $(SCALE),--scale $(SCALE))
+
 plot:
 	docker run $(RUN_FLAGS) $(IMAGE) python3 analysis/plot_fig7.py
+
+plot-codel-interval:
+	docker run $(RUN_FLAGS) $(IMAGE) python3 analysis/plot_codel_interval_sweep.py \
+		--config $(CONFIG) $(if $(PLOT_NAME),--name $(PLOT_NAME)) $(if $(BUFFER),--buffer $(BUFFER))
 
 topo: modules
 	docker run -it --name sdnfv-codel $(RUN_FLAGS) $(IMAGE) python3 experiment/topo.py

@@ -15,6 +15,24 @@ codel:
   target_ms: 5
   interval_ms: 100
 
+# CoDel interval sweep; used by sweep_codel_interval.py.
+codel_interval_schedule_ms:
+  - 500
+  - 300
+  - 200
+  - 150
+  - 125
+  - 100
+  - 90
+  - 80
+  - 70
+  - 60
+  - 50
+  - 40
+  - 30
+  - 20
+  - 10
+
 # [rate in Mbit/s, seconds], applied back to back
 schedule:
   - [100, 50]

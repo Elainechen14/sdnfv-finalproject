@@ -42,7 +42,9 @@ If `make check` reports **path B** (no OVS kernel module), add `DATAPATH=user` t
 | `make bottlenecktest` | Sanity test for the bottleneck: 100 Mbps capacity, Tail Drop delay plateaus, CoDel and RED (about 4 min; `ARGS=--quick` for about 2 min) |
 | `make run` | Run one experiment (see Running Experiments) |
 | `make fig7` | Run all six Fig. 7 experiments: pfifo / red / codel x 830 / 10 packets (about 35 min) |
+| `make sweep-codel-interval` | Run each interval in the CoDel sweep config (about 75 min with the current 15 values) |
 | `make plot` | Draw `results/fig7/fig7.png` and its tables from the latest Fig. 7 runs |
+| `make plot-codel-interval` | Plot completed CoDel interval sweep runs |
 | `make topo` | Open the Mininet CLI on the experiment topology |
 | `make shell` | Start a new container and open a shell |
 | `make attach` | Open another shell in the same container (e.g. controller in one, Mininet in the other) |
@@ -83,6 +85,15 @@ make run AQM=codel BUFFER=830            # one 300 s Fig. 7 run
 make run AQM=pfifo SCALE=0.2             # quick trial: every segment 5x shorter
 make fig7                                # all six Fig. 7 runs, one after another
 ```
+
+For separate CoDel interval comparison runs, edit `codel_interval_schedule_ms` in `experiment/configs/fig7.yaml`, then run:
+
+```bash
+make sweep-codel-interval
+# For a quicker trial: make sweep-codel-interval SCALE=0.2
+```
+
+Each listed interval runs the existing link-rate `schedule` as a separate experiment. Results are saved independently, with the interval recorded in each run's `config.json`. To plot completed runs, use `make plot-codel-interval`; it writes summary, per-segment, network-outcome, RTT, and RTT-throughput tradeoff charts under `results/<name>/`. The charts cover throughput, queueing delay by rate segment, qdisc drops, TCP retransmissions, timeouts, ping loss, and end-to-end RTT percentiles. Run-level and per-segment values are also written to `codel_interval_sweep.csv` and `codel_interval_sweep_segments.csv`. Use `PLOT_NAME=fig7-quick` for runs created with `SCALE`, or `BUFFER=10` if the sweep used a non-default buffer.
 
 | Option | Meaning | Default |
 |---|---|---|
