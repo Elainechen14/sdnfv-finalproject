@@ -3,7 +3,7 @@ set -euo pipefail
 
 ctl="$PWD/kernel/codel_purge_cap/cap_ctl.py"
 [[ -r "$ctl" ]] || { echo "Run from the Ubuntu project root: $ctl is missing" >&2; exit 1; }
-ns="purge-cap-$"
+ns="purge-cap-$$"
 dev="pi$$"
 sudo ip netns add "$ns"
 trap 'sudo ip netns del "$ns"' EXIT
@@ -46,7 +46,7 @@ with socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)) as captur
     print(f"New batch monotonic: {start:.6f} to {time.monotonic():.6f}", flush=True)
 
     # Sustain arrivals past the expected 500 ms hold to observe release.
-    for seq in range(2000, 2700):
+    for seq in range(2000, 3600):
         send([seq])
         time.sleep(0.001)
 

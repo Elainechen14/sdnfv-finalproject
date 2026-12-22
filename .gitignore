@@ -4,3 +4,14 @@ __pycache__/
 *.pyc
 *.pcap
 .venv/
+results/purge-comparison/
+results/purge_cap/
+kernel/**/*.o
+kernel/**/*.ko
+kernel/**/*.mod
+kernel/**/*.mod.c
+kernel/**/.*.cmd
+kernel/**/Module.symvers
+kernel/**/modules.order
+kernel/**/.tmp_versions/
+._*

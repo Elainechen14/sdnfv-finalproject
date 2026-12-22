@@ -12,7 +12,9 @@ grep -q '^sch_codel_purge ' /proc/modules || {
 }
 sudo -v
 
-batch=$(mktemp -d "$HOME/codel-comparison.XXXXXX")
+output_dir="${PURGE_OUTPUT_DIR:-$PWD/results/purge_cap}"
+mkdir -p "$output_dir"
+batch=$(mktemp -d "$output_dir/codel-comparison.XXXXXX")
 run_dirs=()
 printf 'Logs: %s\n' "$batch"
 printf 'pair\tmode\trun_directory\n' > "$batch/comparison.tsv"
@@ -90,6 +92,6 @@ run_case 3 baseline
 run_case 3 off
 
 archive="$batch.tar.gz"
-tar -czf "$archive" "${run_dirs[@]}" -C "$HOME" "$(basename "$batch")"
+tar -czf "$archive" "${run_dirs[@]}" -C "$(dirname "$batch")" "$(basename "$batch")"
 tar -tzf "$archive" > /dev/null
 printf '\nArchive: %s\n' "$archive"

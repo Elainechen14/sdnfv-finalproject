@@ -3,7 +3,9 @@ set -euo pipefail
 [[ -f experiment/cap_control.py ]] || { echo "Apply the Cap runner patch first." >&2; exit 1; }
 grep -q '^sch_codel_purge_cap ' /proc/modules || { echo "Load sch_codel_purge_cap first." >&2; exit 1; }
 sudo -v
-batch=$(mktemp -d "$HOME/codel-cap-three.XXXXXX")
+output_dir="${PURGE_OUTPUT_DIR:-$PWD/results/purge_cap}"
+mkdir -p "$output_dir"
+batch=$(mktemp -d "$output_dir/codel-cap-three.XXXXXX")
 printf 'pair\trun_directory\n' > "$batch/cap-runs.tsv"
 dirs=()
 for pair in 1 2 3; do
@@ -25,6 +27,6 @@ for pair in 1 2 3; do
     dirs+=("$dir")
     printf '%s\t%s\n' "$pair" "$dir" >> "$batch/cap-runs.tsv"
 done
-tar -czf "$batch.tar.gz" "${dirs[@]}" -C "$HOME" "$(basename "$batch")"
+tar -czf "$batch.tar.gz" "${dirs[@]}" -C "$(dirname "$batch")" "$(basename "$batch")"
 tar -tzf "$batch.tar.gz" > /dev/null
 printf 'Archive: %s.tar.gz\n' "$batch"

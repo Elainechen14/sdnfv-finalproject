@@ -1,5 +1,7 @@
 # SDNFV Final Project: Reproducing Fig. 7 of the CoDel Paper
 
+For the Proportional Tail Purge and Purge + Cap experiments, see [REPRODUCE_PURGE.md](REPRODUCE_PURGE.md).
+
 This project reproduces Fig. 7 of Nichols & Jacobson (2012), "Controlling Queue Delay": the link rate changes every 50 seconds, and we compare the queuing delay and cumulative throughput of Tail Drop, RED, and CoDel.
 
 Environment: WSL2 + Docker. The container runs Ubuntu 22.04, Mininet 2.3.1b4, Open vSwitch, and os-ken 3.1.1. All user-space versions are pinned under `docker/`. Kernel features (the OVS datapath and the HTB / CoDel / RED / netem qdiscs) come from your own machine, so every machine must run `make check` once.
