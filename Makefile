@@ -12,7 +12,7 @@ RUN_FLAGS = --rm --privileged -v "$(CURDIR)":/work -w /work -e DATAPATH=$(DATAPA
 # Optional overrides for `make run`: AQM=pfifo|red|codel BUFFER=<packets>
 # SCALE=<segment length factor, e.g. 0.2>
 RUN_ARGS  = --config $(CONFIG) $(if $(AQM),--aqm $(AQM)) $(if $(BUFFER),--buffer $(BUFFER)) \
-            $(if $(SCALE),--scale $(SCALE))
+            $(if $(SCALE),--scale $(SCALE)) $(if $(filter 1,$(PURGE)),--purge)
 
 .PHONY: help check modules build smoke topotest bottlenecktest run fig7 plot topo shell attach clean
 

@@ -42,6 +42,8 @@ def load_config(args):
     if args.buffer:
         cfg["buffer_pkts"] = args.buffer
     cfg["scale"] = args.scale
+    if cfg["aqm"] == "codel_purge":
+        cfg["purge"] = args.purge
     if args.scale != 1:          # shorter segments for a quick trial run
         cfg["schedule"] = [[rate, seconds * args.scale] for rate, seconds in cfg["schedule"]]
         cfg["name"] += "-quick"
@@ -72,16 +74,34 @@ def log_rate_change(events_writer, old_mbit, new_mbit, tc_rate):
                             old_mbit if old_mbit is not None else "", new_mbit, tc_rate])
 
 
-def run_schedule(bn, schedule, events_writer):
+def run_schedule(bn, schedule, events_writer, purge=False):
     """Apply [rate, seconds] steps on absolute deadlines; return the segments."""
     t0 = time.monotonic()
     offset, previous, segments = 0.0, None, []
     for rate, seconds in schedule:
         time.sleep(max(0, t0 + offset - time.monotonic()))
         if previous is not None:
-            bn.set_rate(rate)
+            cap_mode = bn.aqm == "codel_purge_cap"
+            if cap_mode:
+                if rate < previous:
+                    bn.cap_control("arm", previous, rate)
+                else:
+                    bn.cap_control("cancel")
+            try:
+                bn.set_rate(rate)
+            except Exception:
+                if cap_mode:
+                    bn.cap_control("cancel")
+                raise
+            if cap_mode and rate < previous:
+                bn.cap_control("commit", previous, rate)
+                print(f"=== cap commit ACK: {previous} -> {rate} Mbps", flush=True)
         # tc_rate: what tc reports after the change, to prove it was applied
         log_rate_change(events_writer, previous, rate, bn.applied_rate())
+        if purge and previous is not None:
+            bn.notify_purge(previous, rate)
+            print(f"=== purge notification ACK: {previous} -> {rate} Mbps "
+                  f"at monotonic {time.monotonic():.6f}", flush=True)
         segments.append((rate, t0 + offset, t0 + offset + seconds))
         offset += seconds
         previous = rate
@@ -140,16 +160,22 @@ def print_summary(cfg, rows, tcp, clock_steps, t0):
 def main():
     parser = argparse.ArgumentParser(description="Run one Fig. 7-style experiment")
     parser.add_argument("--config", default=str(common.REPO / "experiment/configs/fig7.yaml"))
-    parser.add_argument("--aqm", choices=["pfifo", "red", "codel"])
+    parser.add_argument("--aqm", choices=["pfifo", "red", "codel", "codel_purge", "codel_purge_cap"])
+    parser.add_argument("--purge", action="store_true", help="enable rate notifications for codel_purge")
     parser.add_argument("--buffer", type=int, help="buffer size in packets")
     parser.add_argument("--scale", type=float, default=1.0,
                         help="multiply every segment length, e.g. 0.2 for a quick trial")
     args = parser.parse_args()
     cfg = load_config(args)
+    if args.purge and cfg["aqm"] != "codel_purge":
+        parser.error("--purge requires --aqm codel_purge")
 
     setLogLevel("warning")
     # e.g. results/raw/fig7/codel-830/<time>/
-    run_dir = common.new_run_dir(cfg["name"], f"{cfg['aqm']}-{cfg['buffer_pkts']}")
+    case = f"{cfg['aqm']}-{cfg['buffer_pkts']}"
+    if cfg["aqm"] == "codel_purge":
+        case += "-on" if args.purge else "-off"
+    run_dir = common.new_run_dir(cfg["name"], case)
     (run_dir / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
     total = sum(seconds for _, seconds in cfg["schedule"])
     print(f"=== {cfg['name']}: aqm={cfg['aqm']} buffer={cfg['buffer_pkts']} "
@@ -198,7 +224,7 @@ def main():
             meta["t0_monotonic"], meta["t0_wall"] = t0, time.time()
             clients = traffic.start_clients(senders, receiver.IP(), math.ceil(total) + 1, run_dir)
             print("=== running ...", flush=True)
-            segments = run_schedule(bn, cfg["schedule"], events)
+            segments = run_schedule(bn, cfg["schedule"], events, purge=args.purge)
         traffic.wait_clients(clients, timeout=30)
 
         ping.send_signal(signal.SIGINT)

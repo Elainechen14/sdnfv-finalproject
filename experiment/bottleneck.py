@@ -16,9 +16,12 @@ import json
 import math
 import re
 import subprocess
+import sys
+from pathlib import Path
 
 MTU = 1500
-AQMS = ("pfifo", "red", "codel")
+AQMS = ("pfifo", "red", "codel", "codel_purge", "codel_purge_cap")
+PURGE_CONTROL = Path(__file__).with_name("purge_control.py")
 LEAF = "10:"
 
 
@@ -73,10 +76,29 @@ class Bottleneck:
                  "burst", burst, "cburst", burst, "quantum", 1514)
         self._tc("qdisc", "add", "dev", self.dev, "parent", "1:1", "handle", LEAF,
                  *self._leaf_args())
+        if aqm == "codel_purge":
+            self._purge_control("configure", target_ms, buffer_pkts, interval_ms)
+        if aqm == "codel_purge_cap":
+            self.cap_control("configure", round(target_ms * 1000), buffer_pkts,
+                             round(interval_ms * 1000))
+
+    def _purge_control(self, *args):
+        subprocess.run(["mnexec", "-a", str(self.pid), sys.executable,
+                        str(PURGE_CONTROL), self.dev, *map(str, args)], check=True)
+
+    def cap_control(self, *args):
+        tool = Path(__file__).with_name("cap_control.py")
+        subprocess.run(["mnexec", "-a", str(self.pid), sys.executable,
+                        str(tool), self.dev, *map(str, args)], check=True)
+
+    def notify_purge(self, old_rate, new_rate):
+        self._purge_control("rate", old_rate, new_rate)
 
     def _leaf_args(self):
         if self.aqm == "pfifo":
             return ["pfifo", "limit", self.buffer_pkts]
+        if self.aqm in ("codel_purge", "codel_purge_cap"):
+            return [self.aqm]
         if self.aqm == "codel":
             c = self.codel
             return ["codel", "limit", c["limit"], "target", f"{c['target_ms']}ms",
@@ -105,6 +127,26 @@ class Bottleneck:
     def stats(self):
         """Counters of the leaf qdisc, e.g. backlog (bytes), qlen, drops, plus
         AQM extras: CoDel ldelay/count/dropping, RED early/pdrop/marked."""
+        if self.aqm in ("codel_purge", "codel_purge_cap"):
+            report = self._tc("-s", "qdisc", "show", "dev", self.dev)
+            leaf = re.search(
+                rf"^qdisc {re.escape(self.aqm)} {re.escape(LEAF)}(?:[ \t]|$)[^\n]*\n"
+                r"(?P<counters>(?:[ \t]+[^\n]*\n?)*)",
+                report, re.MULTILINE,
+            )
+            counters = leaf["counters"] if leaf else ""
+            sent = re.search(r"Sent (\d+) bytes (\d+) pkt \(dropped (\d+)", counters)
+            backlog = re.search(r"backlog (\d+(?:\.\d+)?)([KMG]?)b (\d+)p",
+                                counters, re.IGNORECASE)
+            if not sent or not backlog:
+                raise RuntimeError(f"Cannot read codel_purge statistics: {report!r}")
+            scale = {"": 1, "K": 1024, "M": 1024**2, "G": 1024**3}
+            return {
+                "kind": self.aqm, "handle": LEAF,
+                "bytes": int(sent[1]), "packets": int(sent[2]), "drops": int(sent[3]),
+                "backlog": round(float(backlog[1]) * scale[backlog[2].upper()]),
+                "qlen": int(backlog[3]),
+            }
         for qdisc in json.loads(self._tc("-s", "-j", "qdisc", "show", "dev", self.dev) or "[]"):
             if qdisc.get("handle") == LEAF:
                 return qdisc
